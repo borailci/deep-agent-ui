@@ -1,3 +1,14 @@
+# 🚀🧠 Deep Agents UI (Yerel Frontend Mimarisi)
+
+> **Not:** Bu repo, yerel `deep-agent-backend` ile haberleşecek şekilde yapılandırılmış resmi LangChain Deep Agents UI deposunun bir kopyasıdır. 
+> Başlatmak için terminal üzerinden `yarn install` ve ardından `yarn dev` komutları kullanılır. 
+> `http://localhost:3000` üzerinden açılan tarayıcı arayüzünde **Ayarlar (Settings)** kısmına girerek aşağıdaki bağlantı bilgilerini girdiğinizden emin olun:
+> - **Deployment URL:** `http://localhost:2024` (Eğer çalışmazsa `http://127.0.0.1:2024` deneyin)
+> - **Assistant ID:** `agent`
+> *(Aşağıda resmi kaynaklardan gelen orijinal README belgesi bulunmaktadır.)*
+
+---
+
 # 🚀🧠 Deep Agents UI
 
 [Deep Agents](https://github.com/langchain-ai/deepagents) is a simple, open source agent harness that implements a few generally useful tools, including planning (prior to task execution), computer access (giving the able access to a shell and a filesystem), and sub-agent delegation (isolated task execution). This is a UI for interacting with deepagents.
