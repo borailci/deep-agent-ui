@@ -1,104 +1,101 @@
-# 🚀🧠 Deep Agents UI (Yerel Frontend Mimarisi)
+# Deep Agent UI — Codebase Q&A Frontend
 
-> **Not:** Bu repo, yerel `deep-agent-backend` ile haberleşecek şekilde yapılandırılmış resmi LangChain Deep Agents UI deposunun bir kopyasıdır. 
-> Başlatmak için terminal üzerinden `yarn install` ve ardından `yarn dev` komutları kullanılır. 
-> `http://localhost:3000` üzerinden açılan tarayıcı arayüzünde **Ayarlar (Settings)** kısmına girerek aşağıdaki bağlantı bilgilerini girdiğinizden emin olun:
-> - **Deployment URL:** `http://localhost:2024` (Eğer çalışmazsa `http://127.0.0.1:2024` deneyin)
-> - **Assistant ID:** `agent`
-> *(Aşağıda resmi kaynaklardan gelen orijinal README belgesi bulunmaktadır.)*
+Chat interface for the DeepWiki graduation project. Connects to the LangGraph Deep Agent backend and lets you ask natural-language questions about any software repository.
 
----
+Built on the official [LangChain Deep Agents UI](https://github.com/langchain-ai/deep-agents-ui) template (Next.js + React).
 
-# 🚀🧠 Deep Agents UI
+## Requirements
 
-[Deep Agents](https://github.com/langchain-ai/deepagents) is a simple, open source agent harness that implements a few generally useful tools, including planning (prior to task execution), computer access (giving the able access to a shell and a filesystem), and sub-agent delegation (isolated task execution). This is a UI for interacting with deepagents.
+- Node.js 18+
+- `yarn`
+- `deep-agent-backend` running (both services — see below)
 
-## 🚀 Quickstart
+## Setup
 
-**Install dependencies and run the app**
+### 1. Install dependencies
 
 ```bash
-git clone https://github.com/langchain-ai/deep-agents-ui.git
-cd deep-agents-ui
+cd deep-agent-ui
 yarn install
+```
+
+### 2. Start the UI
+
+```bash
 yarn dev
 ```
 
-**Deploy a Deep Agent**
+Opens at **http://localhost:3000**
 
-As an example, see our [Deep Agents quickstarts](https://github.com/langchain-ai/deepagents/tree/main/examples) for examples and run the `deep_research` example.
+### 3. Connect to backend
 
-The `langgraph.json` file has the assistant ID as the key:
+Click **Settings** in the top-right corner and enter:
 
-```
-  "graphs": {
-    "research": "./agent.py:agent"
-  },
-```
+- **Deployment URL:** `http://localhost:2024`
+- **Assistant ID:** `agent`
 
-Kick off the local LangGraph deployment:
+## Running the Full Stack
 
+Three terminals, run in order:
+
+**Terminal 1 — LangGraph agent (port 2024)**
 ```bash
-cd deepagents-quickstarts/deep_research
-langgraph dev
+cd deep-agent-backend
+uv run langgraph dev
 ```
 
-You will see the local LangGraph deployment log to terminal:
-
-```
-╦  ┌─┐┌┐┌┌─┐╔═╗┬─┐┌─┐┌─┐┬ ┬
-║  ├─┤││││ ┬║ ╦├┬┘├─┤├─┘├─┤
-╩═╝┴ ┴┘└┘└─┘╚═╝┴└─┴ ┴┴  ┴ ┴
-
-- 🚀 API: http://127.0.0.1:2024
-- 🎨 Studio UI: https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024
-- 📚 API Docs: http://127.0.0.1:2024/docs
-...
+**Terminal 2 — FastAPI RAG service (port 8001)**
+```bash
+cd deep-agent-backend
+uv run uvicorn api.main:app --port 8001 --reload
 ```
 
-You can get the Deployment URL and Assistant ID from the terminal output and `langgraph.json` file, respectively:
-
-- Deployment URL: <http://127.0.1:2024>
-- Assistant ID: `research`
-
-**Open Deep Agents UI** at [http://localhost:3000](http://localhost:3000) and input the Deployment URL and Assistant ID:
-
-- **Deployment URL**: The URL for the LangGraph deployment you are connecting to
-- **Assistant ID**: The ID of the assistant or agent you want to use
-- [Optional] **LangSmith API Key**: Your LangSmith API key (format: `lsv2_pt_...`). This may be required for accessing deployed LangGraph applications. You can also provide this via the `NEXT_PUBLIC_LANGSMITH_API_KEY` environment variable.
-
-**Usage**
-
-You can interact with the deployment via the chat interface and can edit settings at any time by clicking on the Settings button in the header.
-
-<img width="2039" height="1495" alt="Screenshot 2025-11-17 at 1 11 27 PM" src="https://github.com/user-attachments/assets/50e1b5f3-a626-4461-9ad9-90347e471e8c" />
-
-As the deepagent runs, you can see its files in LangGraph state.
-
-<img width="2039" height="1495" alt="Screenshot 2025-11-17 at 1 11 36 PM" src="https://github.com/user-attachments/assets/86cc6228-5414-4cf0-90f5-d206d30c005e" />
-
-You can click on any file to view it.
-
-<img width="2039" height="1495" alt="Screenshot 2025-11-17 at 1 11 40 PM" src="https://github.com/user-attachments/assets/9883677f-e365-428d-b941-992bdbfa79dd" />
-
-### Optional: Environment Variables
-
-You can optionally set environment variables instead of using the settings dialog:
-
-```env
-NEXT_PUBLIC_LANGSMITH_API_KEY="lsv2_xxxx"
+**Terminal 3 — Next.js UI (port 3000)**
+```bash
+cd deep-agent-ui
+yarn dev
 ```
 
-**Note:** Settings configured in the UI take precedence over environment variables.
+Then open http://localhost:3000 and configure Settings as above.
 
-### Usage
+## How to Use
 
-You can run your Deep Agents in Debug Mode, which will execute the agent step by step. This will allow you to re-run the specific steps of the agent. This is intended to be used alongside the optimizer.
+The agent can search any Git repository — remote or local — using RAG (vector search over the codebase).
 
-You can also turn off Debug Mode to run the full agent end-to-end.
+### Example prompts
 
-### 📚 Resources
+```
+Search the repository at /home/user/myproject and explain its architecture
+```
 
-If the term "Deep Agents" is new to you, check out these videos!
-[What are Deep Agents?](https://www.youtube.com/watch?v=433SmtTc0TA)
-[Implementing Deep Agents](https://www.youtube.com/watch?v=TTMYJAw5tiA&t=701s)
+```
+Index https://github.com/owner/repo and tell me how authentication works
+```
+
+```
+What API endpoints does this project expose?
+```
+
+```
+How does the data pipeline work in /home/user/myproject?
+```
+
+The agent will automatically:
+1. Call `check_repo` to see if the repo is already indexed
+2. Call `ingest_repo` to clone and build the vector index (if needed)
+3. Call `search_repo` to retrieve relevant code chunks and generate a grounded answer
+
+## Services Overview
+
+| Service | Port | Repo |
+|---------|------|------|
+| Next.js UI | 3000 | `deep-agent-ui` (this repo) |
+| LangGraph agent | 2024 | `deep-agent-backend` |
+| FastAPI RAG API | 8001 | `deep-agent-backend` |
+
+## Roadmap
+
+- v1.x — RAG pipeline + LangGraph agent (current)
+- v2.0 — Custom wiki viewer UI (replaces this template)
+- v2.1 — DeepResearch mode, multi-provider LLM, private repos
+- v2.2 — Docker deployment, Ollama local mode
