@@ -1,5 +1,26 @@
 # Patch Notes
 
+## v1.2.0 — Wiki Generation & Enhanced Backend (2026-03-28)
+
+### Backend Changes (transparent to UI)
+- **Wiki Generation Engine** — agent can now auto-generate structured wiki documentation for any repo
+  - 2-phase pipeline: file tree + README → LLM → wiki structure → RAG-powered page content with Mermaid diagrams
+  - 6 new REST endpoints: `GET/POST/DELETE /wiki/*` for generate, status polling, page retrieval, cache management
+  - Wiki cache at `~/.deepwiki-data/wikicache/{hash}.json` with crash-recovery resume support
+- **2 new agent tools**: `generate_wiki(repo_url)` and `get_wiki(repo_url)` — users can say "generate a wiki for text-clustering" in chat
+- **LLM upgraded**: `gemini-3-flash-preview` via Vertex AI Express (global endpoint)
+- **Embedding model**: `gemini-embedding-001` via Vertex AI (replaces `text-embedding-004`)
+- **Agent flow logging**: clean per-session log files (`api/logs/agent_*.log`) with emoji-rich step-by-step trace of LLM decisions, tool calls, and results
+- **Per-session logging**: removed monolithic `application.log` — now `session_*.log` (FastAPI) + `agent_*.log` (LangGraph) per server start
+
+### UI Changes
+- No UI code changes — all improvements are backend-side and transparent to the user
+
+### What's Next
+- v2.0.0: Custom Next.js wiki viewer frontend — dedicated wiki page browser with tree sidebar, Mermaid rendering, and separate Q&A chat
+
+---
+
 ## v1.1.1 — Vertex AI + RAG Tools in Chat UI (2026-03-27)
 
 ### Added
