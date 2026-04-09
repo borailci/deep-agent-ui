@@ -12,6 +12,7 @@ import type { UseStreamThread } from "@langchain/langgraph-sdk/react";
 import type { TodoItem } from "@/app/types/types";
 import { useClient } from "@/providers/ClientProvider";
 import { useQueryState } from "nuqs";
+import { toast } from "sonner";
 
 export type StateType = {
   messages: Message[];
@@ -39,6 +40,11 @@ export function useChat({
   const client = useClient();
   const lastTaggedThreadRef = useRef<string | null>(null);
 
+  const isInFlightConflictError = useCallback((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return message.includes("HTTP 409") && message.includes("in-flight runs");
+  }, []);
+
   const stream = useStream<StateType>({
     assistantId: activeAssistant?.assistant_id || "",
     client: client ?? undefined,
@@ -50,7 +56,14 @@ export function useChat({
     fetchStateHistory: true,
     // Revalidate thread list when stream finishes, errors, or creates new thread
     onFinish: onHistoryRevalidate,
-    onError: onHistoryRevalidate,
+    onError: (error) => {
+      if (isInFlightConflictError(error)) {
+        toast.error(
+          "This thread is still running. A fresh thread will be used for the next message."
+        );
+      }
+      onHistoryRevalidate?.();
+    },
     onCreated: onHistoryRevalidate,
     experimental_thread: thread,
   });
@@ -66,32 +79,89 @@ export function useChat({
     }
 
     lastTaggedThreadRef.current = tagKey;
-    client.threads
-      .updateState(threadId, {
+    Promise.all([
+      client.threads.updateState(threadId, {
         values: { activeGraphId: activeAssistant.graph_id },
-      })
-      .catch((error) => {
-        console.error("Failed to tag thread with graph id:", error);
-        lastTaggedThreadRef.current = null;
-      });
+      }),
+      client.threads.update(threadId, {
+        metadata: { activeGraphId: activeAssistant.graph_id },
+      }),
+    ]).catch((error) => {
+      console.error("Failed to tag thread with graph id:", error);
+      lastTaggedThreadRef.current = null;
+    });
   }, [activeAssistant?.graph_id, client, threadId]);
 
   const sendMessage = useCallback(
-    (content: string) => {
+    async (content: string) => {
       const newMessage: Message = { id: uuidv4(), type: "human", content };
-      stream.submit(
-        { messages: [newMessage] },
-        {
-          optimisticValues: (prev) => ({
-            messages: [...(prev.messages ?? []), newMessage],
-          }),
-          config: { ...(activeAssistant?.config ?? {}), recursion_limit: 100 },
+
+      let targetThreadId: string | undefined;
+
+      if (threadId) {
+        try {
+          const currentThread = await client.threads.get(threadId);
+          if (currentThread.status === "busy") {
+            targetThreadId = uuidv4();
+            lastTaggedThreadRef.current = null;
+            await setThreadId(targetThreadId);
+            toast.info(
+              "The previous thread was still running. Started a new thread for this message."
+            );
+          }
+        } catch (error) {
+          if (!isInFlightConflictError(error)) {
+            console.error("Failed to inspect thread status before submit:", error);
+          }
         }
-      );
-      // Update thread list immediately when sending a message
-      onHistoryRevalidate?.();
+      }
+
+      try {
+        await stream.submit(
+          { messages: [newMessage] },
+          {
+            optimisticValues: (prev) => ({
+              messages: [...(prev.messages ?? []), newMessage],
+            }),
+            config: { ...(activeAssistant?.config ?? {}), recursion_limit: 100 },
+            ...(targetThreadId ? { threadId: targetThreadId } : {}),
+          }
+        );
+        // Update thread list immediately when sending a message
+        onHistoryRevalidate?.();
+      } catch (error) {
+        if (isInFlightConflictError(error)) {
+          const freshThreadId = uuidv4();
+          lastTaggedThreadRef.current = null;
+          await setThreadId(freshThreadId);
+          await stream.submit(
+            { messages: [newMessage] },
+            {
+              optimisticValues: (prev) => ({
+                messages: [...(prev.messages ?? []), newMessage],
+              }),
+              config: { ...(activeAssistant?.config ?? {}), recursion_limit: 100 },
+              threadId: freshThreadId,
+            }
+          );
+          toast.info(
+            "The previous thread was busy. Your message was sent in a new thread."
+          );
+          onHistoryRevalidate?.();
+          return;
+        }
+        throw error;
+      }
     },
-    [stream, activeAssistant?.config, onHistoryRevalidate]
+    [
+      stream,
+      activeAssistant?.config,
+      onHistoryRevalidate,
+      threadId,
+      client,
+      setThreadId,
+      isInFlightConflictError,
+    ]
   );
 
   const runSingleStep = useCallback(

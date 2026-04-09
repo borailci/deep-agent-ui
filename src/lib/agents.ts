@@ -1,6 +1,14 @@
 export const AGENT_OPTIONS = [
-  { graphId: "standard_agent", label: "Agent" },
-  { graphId: "deep_agent", label: "Deep Agent" },
+  {
+    graphId: "standard_agent",
+    label: "Standard Agent",
+    description: "Fast baseline mode with file reads, repo structure, and RAG search only.",
+  },
+  {
+    graphId: "deep_agent",
+    label: "Deep Agent",
+    description: "Advanced mode with planning, repo indexing, RAG search, and wiki workflows.",
+  },
 ] as const;
 
 export const DEFAULT_GRAPH_ID = "deep_agent";

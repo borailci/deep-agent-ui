@@ -28,6 +28,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -50,6 +58,7 @@ function HomePageInner({
   const [mutateThreads, setMutateThreads] = useState<(() => void) | null>(null);
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
+  const [pendingGraphId, setPendingGraphId] = useState<string | null>(null);
 
   const activeGraphId = graphId || DEFAULT_GRAPH_ID;
 
@@ -98,11 +107,33 @@ function HomePageInner({
       if (nextGraphId === activeGraphId) {
         return;
       }
-      void setThreadId(null);
-      void setGraphId(nextGraphId);
-      mutateThreads?.();
+      setPendingGraphId(nextGraphId);
     },
-    [activeGraphId, mutateThreads, setGraphId, setThreadId]
+    [activeGraphId]
+  );
+
+  const confirmGraphChange = useCallback(async () => {
+    if (!pendingGraphId) {
+      return;
+    }
+    await setThreadId(null);
+    await setGraphId(pendingGraphId);
+    setPendingGraphId(null);
+    mutateThreads?.();
+  }, [mutateThreads, pendingGraphId, setGraphId, setThreadId]);
+
+  const cancelGraphChange = useCallback(() => {
+    setPendingGraphId(null);
+  }, []);
+
+  const handleThreadSelect = useCallback(
+    async (thread: { id: string; graphId?: string }) => {
+      if (thread.graphId && thread.graphId !== "unknown" && thread.graphId !== activeGraphId) {
+        await setGraphId(thread.graphId);
+      }
+      await setThreadId(thread.id);
+    },
+    [activeGraphId, setGraphId, setThreadId]
   );
 
   return (
@@ -143,7 +174,7 @@ function HomePageInner({
                 value={activeGraphId}
                 onValueChange={handleGraphChange}
               >
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger className="w-[320px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -152,7 +183,12 @@ function HomePageInner({
                       key={option.graphId}
                       value={option.graphId}
                     >
-                      {option.label}
+                      <div className="flex flex-col py-1">
+                        <span className="font-medium">{option.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {option.description}
+                        </span>
+                      </div>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -195,9 +231,7 @@ function HomePageInner({
                 >
                   <ThreadList
                     graphId={activeGraphId}
-                    onThreadSelect={async (id) => {
-                      await setThreadId(id);
-                    }}
+                    onThreadSelect={handleThreadSelect}
                     onMutateReady={(fn) => setMutateThreads(() => fn)}
                     onClose={() => setSidebar(null)}
                     onInterruptCountChange={setInterruptCount}
@@ -222,6 +256,33 @@ function HomePageInner({
           </ResizablePanelGroup>
         </div>
       </div>
+      <Dialog
+        open={pendingGraphId !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            cancelGraphChange();
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Start a new chat?</DialogTitle>
+            <DialogDescription>
+              Switching agents starts a new chat so the thread stays tied to the
+              correct agent. Are you sure you want to continue?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={cancelGraphChange}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void confirmGraphChange()}>Yes, switch</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -266,8 +327,8 @@ function HomePageContent() {
           <div className="text-center">
             <h1 className="text-2xl font-bold">Welcome to Standalone Chat</h1>
             <p className="mt-2 text-muted-foreground">
-              Configure your deployment, then choose Agent or Deep Agent from
-              the chat header.
+              Configure your deployment, then choose Standard Agent or Deep
+              Agent from the chat header.
             </p>
             <Button
               onClick={() => setConfigDialogOpen(true)}

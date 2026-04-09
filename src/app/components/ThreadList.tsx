@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { ThreadItem } from "@/app/hooks/useThreads";
 import { useThreads } from "@/app/hooks/useThreads";
+import { getAgentLabel } from "@/lib/agents";
 
 type StatusFilter = "all" | "idle" | "busy" | "interrupted" | "error";
 
@@ -112,7 +113,7 @@ function EmptyState() {
 
 interface ThreadListProps {
   graphId: string;
-  onThreadSelect: (id: string) => void;
+  onThreadSelect: (thread: ThreadItem) => void;
   onMutateReady?: (mutate: () => void) => void;
   onClose?: () => void;
   onInterruptCountChange?: (count: number) => void;
@@ -131,7 +132,6 @@ export function ThreadList({
   const threads = useThreads({
     status: statusFilter === "all" ? undefined : statusFilter,
     limit: 20,
-    graphId,
   });
 
   const flattened = useMemo(() => {
@@ -303,7 +303,7 @@ export function ThreadList({
                       <button
                         key={thread.id}
                         type="button"
-                        onClick={() => onThreadSelect(thread.id)}
+                        onClick={() => onThreadSelect(thread)}
                         className={cn(
                           "grid w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors duration-200",
                           "hover:bg-accent",
@@ -316,9 +316,17 @@ export function ThreadList({
                         <div className="min-w-0 flex-1">
                           {/* Title + Timestamp Row */}
                           <div className="mb-1 flex items-center justify-between">
-                            <h3 className="truncate text-sm font-semibold">
-                              {thread.title}
-                            </h3>
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-semibold">
+                                {thread.title}
+                              </h3>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {getAgentLabel(thread.graphId)}
+                                {thread.graphId === graphId
+                                  ? " · Current agent"
+                                  : ""}
+                              </p>
+                            </div>
                             <span className="ml-2 flex-shrink-0 text-xs text-muted-foreground">
                               {formatTime(thread.updatedAt)}
                             </span>

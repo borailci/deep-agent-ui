@@ -63,6 +63,7 @@ const getStatusIcon = (status: TodoItem["status"], className?: string) => {
 
 export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   const [metaOpen, setMetaOpen] = useState<"tasks" | "files" | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const tasksContainerRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -84,19 +85,27 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     resumeInterrupt,
   } = useChatContext();
 
-  const submitDisabled = isLoading || !assistant;
+  const submitDisabled = isLoading || isSubmitting || !assistant;
 
   const handleSubmit = useCallback(
-    (e?: FormEvent) => {
+    async (e?: FormEvent) => {
       if (e) {
         e.preventDefault();
       }
       const messageText = input.trim();
       if (!messageText || isLoading || submitDisabled) return;
-      sendMessage(messageText);
       setInput("");
+      setIsSubmitting(true);
+      try {
+        await sendMessage(messageText);
+      } catch (error) {
+        setInput(messageText);
+        throw error;
+      } finally {
+        setIsSubmitting(false);
+      }
     },
-    [input, isLoading, sendMessage, setInput, submitDisabled]
+    [input, isLoading, sendMessage, submitDisabled]
   );
 
   const handleKeyDown = useCallback(
@@ -104,7 +113,7 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
       if (submitDisabled) return;
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        handleSubmit();
+        void handleSubmit();
       }
     },
     [handleSubmit, submitDisabled]
@@ -509,7 +518,8 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={isLoading ? "Running..." : "Write your message..."}
+              placeholder={submitDisabled ? "Running..." : "Write your message..."}
+              disabled={submitDisabled}
               className="font-inherit field-sizing-content flex-1 resize-none border-0 bg-transparent px-[18px] pb-[13px] pt-[14px] text-sm leading-7 text-primary outline-none placeholder:text-tertiary"
               rows={1}
             />
@@ -518,7 +528,7 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                 <Button
                   type={isLoading ? "button" : "submit"}
                   variant={isLoading ? "destructive" : "default"}
-                  onClick={isLoading ? stopStream : handleSubmit}
+                  onClick={isLoading ? stopStream : undefined}
                   disabled={!isLoading && (submitDisabled || !input.trim())}
                 >
                   {isLoading ? (

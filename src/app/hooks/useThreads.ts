@@ -9,7 +9,7 @@ export interface ThreadItem {
   status: Thread["status"];
   title: string;
   description: string;
-  graphId?: string;
+  graphId: string;
 }
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -17,7 +17,6 @@ const DEFAULT_PAGE_SIZE = 20;
 export function useThreads(props: {
   status?: Thread["status"];
   limit?: number;
-  graphId: string;
 }) {
   const pageSize = props.limit || DEFAULT_PAGE_SIZE;
 
@@ -45,7 +44,6 @@ export function useThreads(props: {
         deploymentUrl: config.deploymentUrl,
         apiKey,
         status: props?.status,
-        graphId: props.graphId,
       };
     },
     async ({
@@ -54,7 +52,6 @@ export function useThreads(props: {
       status,
       pageIndex,
       pageSize,
-      graphId,
     }: {
       kind: "threads";
       pageIndex: number;
@@ -62,7 +59,6 @@ export function useThreads(props: {
       deploymentUrl: string;
       apiKey: string;
       status?: Thread["status"];
-      graphId: string;
     }) => {
       const client = new Client({
         apiUrl: deploymentUrl,
@@ -78,22 +74,19 @@ export function useThreads(props: {
       });
 
       return threads
-        .filter((thread) => {
-          const values =
-            thread.values && typeof thread.values === "object"
-              ? (thread.values as any)
-              : undefined;
-          return (values?.activeGraphId ?? "") === graphId;
-        })
         .map((thread): ThreadItem => {
           let title = "Untitled Thread";
           let description = "";
-          let threadGraphId = graphId;
+          let threadGraphId =
+            (thread.metadata &&
+              typeof thread.metadata === "object" &&
+              (thread.metadata as any).activeGraphId) ||
+            "";
 
           try {
             if (thread.values && typeof thread.values === "object") {
               const values = thread.values as any;
-              threadGraphId = values.activeGraphId || graphId;
+              threadGraphId = values.activeGraphId || threadGraphId || "";
               const firstHumanMessage = values.messages.find(
                 (m: any) => m.type === "human"
               );
@@ -126,7 +119,7 @@ export function useThreads(props: {
             status: thread.status,
             title,
             description,
-            graphId: threadGraphId,
+            graphId: threadGraphId || "unknown",
           };
         });
     },
