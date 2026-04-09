@@ -111,6 +111,7 @@ function EmptyState() {
 }
 
 interface ThreadListProps {
+  graphId: string;
   onThreadSelect: (id: string) => void;
   onMutateReady?: (mutate: () => void) => void;
   onClose?: () => void;
@@ -118,6 +119,7 @@ interface ThreadListProps {
 }
 
 export function ThreadList({
+  graphId,
   onThreadSelect,
   onMutateReady,
   onClose,
@@ -129,6 +131,7 @@ export function ThreadList({
   const threads = useThreads({
     status: statusFilter === "all" ? undefined : statusFilter,
     limit: 20,
+    graphId,
   });
 
   const flattened = useMemo(() => {

@@ -3,6 +3,11 @@
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { useQueryState } from "nuqs";
 import { getConfig, saveConfig, StandaloneConfig } from "@/lib/config";
+import {
+  AGENT_OPTIONS,
+  DEFAULT_GRAPH_ID,
+  getAgentLabel,
+} from "@/lib/agents";
 import { ConfigDialog } from "@/app/components/ConfigDialog";
 import { Button } from "@/components/ui/button";
 import { Assistant } from "@langchain/langgraph-sdk";
@@ -16,6 +21,13 @@ import {
 import { ThreadList } from "@/app/components/ThreadList";
 import { ChatProvider } from "@/providers/ChatProvider";
 import { ChatInterface } from "@/app/components/ChatInterface";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -33,74 +45,65 @@ function HomePageInner({
   const client = useClient();
   const [threadId, setThreadId] = useQueryState("threadId");
   const [sidebar, setSidebar] = useQueryState("sidebar");
+  const [graphId, setGraphId] = useQueryState("graphId");
 
   const [mutateThreads, setMutateThreads] = useState<(() => void) | null>(null);
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
 
-  const fetchAssistant = useCallback(async () => {
-    const isUUID =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        config.assistantId
-      );
+  const activeGraphId = graphId || DEFAULT_GRAPH_ID;
 
-    if (isUUID) {
-      // We should try to fetch the assistant directly with this UUID
-      try {
-        const data = await client.assistants.get(config.assistantId);
-        setAssistant(data);
-      } catch (error) {
-        console.error("Failed to fetch assistant:", error);
-        setAssistant({
-          assistant_id: config.assistantId,
-          graph_id: config.assistantId,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          config: {},
-          metadata: {},
-          version: 1,
-          name: "Assistant",
-          context: {},
-        });
-      }
-    } else {
-      try {
-        // We should try to list out the assistants for this graph, and then use the default one.
-        // TODO: Paginate this search, but 100 should be enough for graph name
-        const assistants = await client.assistants.search({
-          graphId: config.assistantId,
-          limit: 100,
-        });
-        const defaultAssistant = assistants.find(
-          (assistant) => assistant.metadata?.["created_by"] === "system"
-        );
-        if (defaultAssistant === undefined) {
-          throw new Error("No default assistant found");
-        }
+  const fetchAssistant = useCallback(async () => {
+    try {
+      const assistants = await client.assistants.search({
+        graphId: activeGraphId,
+        limit: 100,
+      });
+      const defaultAssistant = assistants.find(
+        (candidate) => candidate.metadata?.["created_by"] === "system"
+      );
+      if (defaultAssistant) {
         setAssistant(defaultAssistant);
-      } catch (error) {
-        console.error(
-          "Failed to find default assistant from graph_id: try setting the assistant_id directly:",
-          error
-        );
-        setAssistant({
-          assistant_id: config.assistantId,
-          graph_id: config.assistantId,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          config: {},
-          metadata: {},
-          version: 1,
-          name: config.assistantId,
-          context: {},
-        });
+        return;
       }
+      throw new Error("No default assistant found");
+    } catch (error) {
+      console.error("Failed to find default assistant for graph:", error);
+      setAssistant({
+        assistant_id: activeGraphId,
+        graph_id: activeGraphId,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        config: {},
+        metadata: {},
+        version: 1,
+        name: getAgentLabel(activeGraphId),
+        context: {},
+      });
     }
-  }, [client, config.assistantId]);
+  }, [activeGraphId, client]);
 
   useEffect(() => {
     fetchAssistant();
   }, [fetchAssistant]);
+
+  useEffect(() => {
+    if (!graphId) {
+      void setGraphId(DEFAULT_GRAPH_ID);
+    }
+  }, [graphId, setGraphId]);
+
+  const handleGraphChange = useCallback(
+    (nextGraphId: string) => {
+      if (nextGraphId === activeGraphId) {
+        return;
+      }
+      void setThreadId(null);
+      void setGraphId(nextGraphId);
+      mutateThreads?.();
+    },
+    [activeGraphId, mutateThreads, setGraphId, setThreadId]
+  );
 
   return (
     <>
@@ -132,9 +135,28 @@ function HomePageInner({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-sm text-muted-foreground">
-              <span className="font-medium">Assistant:</span>{" "}
-              {config.assistantId}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-muted-foreground">
+                Architecture
+              </span>
+              <Select
+                value={activeGraphId}
+                onValueChange={handleGraphChange}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {AGENT_OPTIONS.map((option) => (
+                    <SelectItem
+                      key={option.graphId}
+                      value={option.graphId}
+                    >
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <Button
               variant="outline"
@@ -172,6 +194,7 @@ function HomePageInner({
                   className="relative min-w-[380px]"
                 >
                   <ThreadList
+                    graphId={activeGraphId}
                     onThreadSelect={async (id) => {
                       await setThreadId(id);
                     }}
@@ -206,28 +229,22 @@ function HomePageInner({
 function HomePageContent() {
   const [config, setConfig] = useState<StandaloneConfig | null>(null);
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
-  const [assistantId, setAssistantId] = useQueryState("assistantId");
+  const [graphId, setGraphId] = useQueryState("graphId");
 
-  // On mount, check for saved config, otherwise show config dialog
   useEffect(() => {
     const savedConfig = getConfig();
     if (savedConfig) {
       setConfig(savedConfig);
-      if (!assistantId) {
-        setAssistantId(savedConfig.assistantId);
-      }
     } else {
       setConfigDialogOpen(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // If config changes, update the assistantId
   useEffect(() => {
-    if (config && !assistantId) {
-      setAssistantId(config.assistantId);
+    if (!graphId) {
+      void setGraphId(DEFAULT_GRAPH_ID);
     }
-  }, [config, assistantId, setAssistantId]);
+  }, [graphId, setGraphId]);
 
   const handleSaveConfig = useCallback((newConfig: StandaloneConfig) => {
     saveConfig(newConfig);
@@ -249,7 +266,8 @@ function HomePageContent() {
           <div className="text-center">
             <h1 className="text-2xl font-bold">Welcome to Standalone Chat</h1>
             <p className="mt-2 text-muted-foreground">
-              Configure your deployment to get started
+              Configure your deployment, then choose Agent or Deep Agent from
+              the chat header.
             </p>
             <Button
               onClick={() => setConfigDialogOpen(true)}

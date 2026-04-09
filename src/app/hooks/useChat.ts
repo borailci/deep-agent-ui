@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useStream } from "@langchain/langgraph-sdk/react";
 import {
   type Message,
@@ -17,6 +17,7 @@ export type StateType = {
   messages: Message[];
   todos: TodoItem[];
   files: Record<string, string>;
+  activeGraphId?: string;
   email?: {
     id?: string;
     subject?: string;
@@ -36,6 +37,7 @@ export function useChat({
 }) {
   const [threadId, setThreadId] = useQueryState("threadId");
   const client = useClient();
+  const lastTaggedThreadRef = useRef<string | null>(null);
 
   const stream = useStream<StateType>({
     assistantId: activeAssistant?.assistant_id || "",
@@ -52,6 +54,27 @@ export function useChat({
     onCreated: onHistoryRevalidate,
     experimental_thread: thread,
   });
+
+  useEffect(() => {
+    if (!threadId || !activeAssistant?.graph_id) {
+      return;
+    }
+
+    const tagKey = `${threadId}:${activeAssistant.graph_id}`;
+    if (lastTaggedThreadRef.current === tagKey) {
+      return;
+    }
+
+    lastTaggedThreadRef.current = tagKey;
+    client.threads
+      .updateState(threadId, {
+        values: { activeGraphId: activeAssistant.graph_id },
+      })
+      .catch((error) => {
+        console.error("Failed to tag thread with graph id:", error);
+        lastTaggedThreadRef.current = null;
+      });
+  }, [activeAssistant?.graph_id, client, threadId]);
 
   const sendMessage = useCallback(
     (content: string) => {
