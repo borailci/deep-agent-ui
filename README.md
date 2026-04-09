@@ -1,6 +1,6 @@
 # Deep Agent UI — Codebase Q&A Frontend
 
-Chat interface for the DeepWiki graduation project. Connects to the LangGraph Deep Agent backend and lets you ask natural-language questions about any software repository.
+Chat interface for the DeepWiki graduation project. Connects to the shared LangGraph backend and lets you compare a baseline `Agent` against the advanced `Deep Agent` on the same repository question.
 
 Built on the official [LangChain Deep Agents UI](https://github.com/langchain-ai/deep-agents-ui) template (Next.js + React).
 
@@ -32,35 +32,63 @@ Opens at **http://localhost:3000**
 Click **Settings** in the top-right corner and enter:
 
 - **Deployment URL:** `http://localhost:2024`
-- **Assistant ID:** `agent`
+
+Then use the header selector to switch between:
+
+- `Agent` → `standard_agent`
+- `Deep Agent` → `deep_agent`
 
 ## Running the Full Stack
 
-Three terminals, run in order:
+Preferred local workflow from the repo root:
 
-**Terminal 1 — LangGraph agent (port 2024)**
 ```bash
-cd deep-agent-backend
-uv run langgraph dev
+make dev
 ```
 
-**Terminal 2 — FastAPI RAG service (port 8001)**
+This starts:
+
+- LangGraph agent on `http://127.0.0.1:2024`
+- Next.js UI on `http://localhost:3000`
+
+Use the full stack only when you also need the REST/wiki API:
+
 ```bash
-cd deep-agent-backend
-uv run uvicorn api.main:app --port 8001 --reload
+make dev-full
 ```
 
-**Terminal 3 — Next.js UI (port 3000)**
+That also starts:
+
+- FastAPI RAG service on `http://127.0.0.1:8001`
+
+If old LangGraph runs are replayed on startup, clear local dev state and restart:
+
 ```bash
-cd deep-agent-ui
-yarn dev
+make clean-dev-state
 ```
+
+Docker Compose remains a later option. The current default is native one-command local startup.
 
 Then open http://localhost:3000 and configure Settings as above.
 
+## Requirement Checklist
+
+- Week 2
+  - LangChain UI fork is running locally
+  - Connects to the backend through `langgraph dev`
+- Week 3
+  - One UI can switch between `Agent` and `Deep Agent`
+  - Switching architectures starts a fresh thread context
+  - Thread history is separated per selected architecture
+
 ## How to Use
 
-The agent can search any Git repository — remote or local — using RAG (vector search over the codebase).
+The UI supports two backend graphs:
+
+- `Agent` — baseline comparison agent with only `read_file`, `get_repo_structure`, and `search_rag`
+- `Deep Agent` — advanced agent with planning, RAG ingestion/search, and wiki delegation
+
+Both modes can search any Git repository — remote or local.
 
 ### Example prompts
 
@@ -80,10 +108,12 @@ What API endpoints does this project expose?
 How does the data pipeline work in /home/user/myproject?
 ```
 
-The agent will automatically:
+In `Deep Agent` mode, the assistant will automatically:
 1. Call `check_repo` to see if the repo is already indexed
-2. Call `ingest_repo` to clone and build the vector index (if needed)
+2. Call `ingest_repo` to clone and build the vector index if needed
 3. Call `search_repo` to retrieve relevant code chunks and generate a grounded answer
+
+In `Agent` mode, the baseline assistant stays limited to the three rubric tools and does not use planning, shell access, file writing, or sub-agents.
 
 ## Services Overview
 
@@ -91,7 +121,7 @@ The agent will automatically:
 |---------|------|------|
 | Next.js UI | 3000 | `deep-agent-ui` (this repo) |
 | LangGraph agent | 2024 | `deep-agent-backend` |
-| FastAPI RAG API | 8001 | `deep-agent-backend` |
+| FastAPI RAG API | 8001 | `deep-agent-backend` (optional for UI chat) |
 
 ## Roadmap
 
@@ -99,3 +129,8 @@ The agent will automatically:
 - v2.0 — Custom wiki viewer UI (replaces this template)
 - v2.1 — DeepResearch mode, multi-provider LLM, private repos
 - v2.2 — Docker deployment, Ollama local mode
+
+## Notes
+
+- Normal UI chat only requires the LangGraph backend on `:2024`.
+- The shared local SWE-QA dataset root is `../datasets/swe-qa` relative to `deep-agent-backend/`.

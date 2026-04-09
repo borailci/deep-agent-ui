@@ -30,9 +30,6 @@ export function ConfigDialog({
   const [deploymentUrl, setDeploymentUrl] = useState(
     initialConfig?.deploymentUrl || ""
   );
-  const [assistantId, setAssistantId] = useState(
-    initialConfig?.assistantId || ""
-  );
   const [langsmithApiKey, setLangsmithApiKey] = useState(
     initialConfig?.langsmithApiKey || ""
   );
@@ -40,20 +37,18 @@ export function ConfigDialog({
   useEffect(() => {
     if (open && initialConfig) {
       setDeploymentUrl(initialConfig.deploymentUrl);
-      setAssistantId(initialConfig.assistantId);
       setLangsmithApiKey(initialConfig.langsmithApiKey || "");
     }
   }, [open, initialConfig]);
 
   const handleSave = () => {
-    if (!deploymentUrl || !assistantId) {
-      alert("Please fill in all required fields");
+    if (!deploymentUrl) {
+      alert("Please fill in the deployment URL");
       return;
     }
 
     onSave({
       deploymentUrl,
-      assistantId,
       langsmithApiKey: langsmithApiKey || undefined,
     });
     onOpenChange(false);
@@ -68,8 +63,8 @@ export function ConfigDialog({
         <DialogHeader>
           <DialogTitle>Configuration</DialogTitle>
           <DialogDescription>
-            Configure your LangGraph deployment settings. These settings are
-            saved in your browser&apos;s local storage.
+            Configure the LangGraph deployment URL. Agent selection is handled
+            from the main chat screen and saved per session.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
@@ -80,15 +75,6 @@ export function ConfigDialog({
               placeholder="https://<deployment-url>"
               value={deploymentUrl}
               onChange={(e) => setDeploymentUrl(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="assistantId">Assistant ID</Label>
-            <Input
-              id="assistantId"
-              placeholder="<assistant-id>"
-              value={assistantId}
-              onChange={(e) => setAssistantId(e.target.value)}
             />
           </div>
           <div className="grid gap-2">
