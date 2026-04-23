@@ -13,9 +13,31 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ThreadList } from "@/app/components/ThreadList";
 import { ChatProvider } from "@/providers/ChatProvider";
 import { ChatInterface } from "@/app/components/ChatInterface";
+
+// Agent architectures served by the unified langgraph.json. The `id` must
+// match a key in the backend's "graphs" map exactly.
+const AGENT_OPTIONS: { id: string; label: string; description: string }[] = [
+  {
+    id: "deep_agent",
+    label: "Deep Agent",
+    description: "Multi-agent: planner + RAG + wiki sub-agents",
+  },
+  {
+    id: "standard_agent",
+    label: "Standard Agent (Baseline)",
+    description: "React-style agent — read_file / structure / RAG only",
+  },
+];
 
 interface HomePageInnerProps {
   config: StandaloneConfig;
@@ -38,22 +60,34 @@ function HomePageInner({
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
 
+  // activeAgentId is the currently selected LangGraph graph id (e.g.
+  // "deep_agent" or "standard_agent"). It falls back to whatever the
+  // ConfigDialog saved, so existing deployments pointing at a single
+  // assistant UUID keep working.
+  const [activeAgentId, setActiveAgentId] = useState<string>(
+    config.assistantId
+  );
+
+  // Whenever the config changes (new assistantId saved), reset the selector.
+  useEffect(() => {
+    setActiveAgentId(config.assistantId);
+  }, [config.assistantId]);
+
   const fetchAssistant = useCallback(async () => {
     const isUUID =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        config.assistantId
+        activeAgentId
       );
 
     if (isUUID) {
-      // We should try to fetch the assistant directly with this UUID
       try {
-        const data = await client.assistants.get(config.assistantId);
+        const data = await client.assistants.get(activeAgentId);
         setAssistant(data);
       } catch (error) {
         console.error("Failed to fetch assistant:", error);
         setAssistant({
-          assistant_id: config.assistantId,
-          graph_id: config.assistantId,
+          assistant_id: activeAgentId,
+          graph_id: activeAgentId,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
           config: {},
@@ -65,10 +99,9 @@ function HomePageInner({
       }
     } else {
       try {
-        // We should try to list out the assistants for this graph, and then use the default one.
-        // TODO: Paginate this search, but 100 should be enough for graph name
+        // List assistants for this graph and pick the system default.
         const assistants = await client.assistants.search({
-          graphId: config.assistantId,
+          graphId: activeAgentId,
           limit: 100,
         });
         const defaultAssistant = assistants.find(
@@ -80,27 +113,31 @@ function HomePageInner({
         setAssistant(defaultAssistant);
       } catch (error) {
         console.error(
-          "Failed to find default assistant from graph_id: try setting the assistant_id directly:",
+          "Failed to find default assistant from graph_id: falling back to synthetic assistant",
           error
         );
         setAssistant({
-          assistant_id: config.assistantId,
-          graph_id: config.assistantId,
+          assistant_id: activeAgentId,
+          graph_id: activeAgentId,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
           config: {},
           metadata: {},
           version: 1,
-          name: config.assistantId,
+          name: activeAgentId,
           context: {},
         });
       }
     }
-  }, [client, config.assistantId]);
+  }, [client, activeAgentId]);
 
   useEffect(() => {
     fetchAssistant();
   }, [fetchAssistant]);
+
+  // The selector should only apply at the start of a thread — once a thread
+  // exists, switching agents mid-conversation would cross-contaminate state.
+  const isThreadActive = Boolean(threadId);
 
   return (
     <>
@@ -132,9 +169,45 @@ function HomePageInner({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-sm text-muted-foreground">
-              <span className="font-medium">Assistant:</span>{" "}
-              {config.assistantId}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-muted-foreground">
+                Agent:
+              </span>
+              <Select
+                value={activeAgentId}
+                onValueChange={(next) => {
+                  if (!isThreadActive) setActiveAgentId(next);
+                }}
+                disabled={isThreadActive}
+              >
+                <SelectTrigger className="h-9 w-[240px]">
+                  <SelectValue placeholder="Select agent" />
+                </SelectTrigger>
+                <SelectContent>
+                  {AGENT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{opt.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {opt.description}
+                        </span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                  {/* Preserve whatever was configured (e.g. a UUID) so power
+                      users can still point at a custom assistant. */}
+                  {!AGENT_OPTIONS.some((o) => o.id === activeAgentId) && (
+                    <SelectItem value={activeAgentId}>
+                      {activeAgentId}
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+              {isThreadActive && (
+                <span className="text-xs text-muted-foreground">
+                  (locked — start a new thread to switch)
+                </span>
+              )}
             </div>
             <Button
               variant="outline"
