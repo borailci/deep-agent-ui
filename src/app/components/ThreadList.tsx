@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { format } from "date-fns";
-import { Loader2, MessageSquare, X } from "lucide-react";
+import { Loader2, MessageSquare, X, Trash2 } from "lucide-react";
 import { useQueryState } from "nuqs";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { ThreadItem } from "@/app/hooks/useThreads";
-import { useThreads } from "@/app/hooks/useThreads";
+import { useThreads, deleteThread, clearThreads } from "@/app/hooks/useThreads";
 
 type StatusFilter = "all" | "idle" | "busy" | "interrupted" | "error";
 
@@ -123,8 +123,10 @@ export function ThreadList({
   onClose,
   onInterruptCountChange,
 }: ThreadListProps) {
-  const [currentThreadId] = useQueryState("threadId");
+  const [currentThreadId, setCurrentThreadId] = useQueryState("threadId");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isClearing, setIsClearing] = useState(false);
 
   const threads = useThreads({
     status: statusFilter === "all" ? undefined : statusFilter,
@@ -206,6 +208,37 @@ export function ThreadList({
     onInterruptCountChange?.(interruptedCount);
   }, [interruptedCount, onInterruptCountChange]);
 
+  // [2026-06-08] Why: let users delete a single thread from the sidebar. Changed: added trash handler.
+  const handleDeleteThread = useCallback(
+    async (e: React.MouseEvent, id: string) => {
+      e.stopPropagation();
+      setDeletingId(id);
+      try {
+        await deleteThread(id);
+        if (currentThreadId === id) setCurrentThreadId(null);
+        await threads.mutate();
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [currentThreadId, setCurrentThreadId, threads]
+  );
+
+  // [2026-06-08] Why: let users wipe all listed threads at once. Changed: added clear-all handler.
+  const handleClearAll = useCallback(async () => {
+    if (flattened.length === 0) return;
+    if (!window.confirm(`Delete all ${flattened.length} threads? This cannot be undone.`))
+      return;
+    setIsClearing(true);
+    try {
+      await clearThreads(flattened.map((t) => t.id));
+      setCurrentThreadId(null);
+      await threads.mutate();
+    } finally {
+      setIsClearing(false);
+    }
+  }, [flattened, setCurrentThreadId, threads]);
+
   return (
     <div className="absolute inset-0 flex flex-col">
       {/* Header with title, filter, and close button */}
@@ -256,6 +289,22 @@ export function ThreadList({
               </SelectGroup>
             </SelectContent>
           </Select>
+          {/* [2026-06-08] Why: clear all threads. Changed: added trash-all button. */}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleClearAll}
+            disabled={isClearing || flattened.length === 0}
+            className="h-8 w-8 text-muted-foreground hover:text-red-600"
+            aria-label="Clear all threads"
+            title="Clear all threads"
+          >
+            {isClearing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+          </Button>
           {onClose && (
             <Button
               variant="ghost"
@@ -296,46 +345,65 @@ export function ThreadList({
                     {GROUP_LABELS[group]}
                   </h4>
                   <div className="flex flex-col gap-1">
+                    {/* [2026-06-08] Why: per-thread delete needs a button sibling (can't nest in the row button). Changed: wrapped row + added trash. */}
                     {groupThreads.map((thread) => (
-                      <button
+                      <div
                         key={thread.id}
-                        type="button"
-                        onClick={() => onThreadSelect(thread.id)}
-                        className={cn(
-                          "grid w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors duration-200",
-                          "hover:bg-accent",
-                          currentThreadId === thread.id
-                            ? "border border-primary bg-accent hover:bg-accent"
-                            : "border border-transparent bg-transparent"
-                        )}
-                        aria-current={currentThreadId === thread.id}
+                        className="group relative"
                       >
-                        <div className="min-w-0 flex-1">
-                          {/* Title + Timestamp Row */}
-                          <div className="mb-1 flex items-center justify-between">
-                            <h3 className="truncate text-sm font-semibold">
-                              {thread.title}
-                            </h3>
-                            <span className="ml-2 flex-shrink-0 text-xs text-muted-foreground">
-                              {formatTime(thread.updatedAt)}
-                            </span>
-                          </div>
-                          {/* Description + Status Row */}
-                          <div className="flex items-center justify-between">
-                            <p className="flex-1 truncate text-sm text-muted-foreground">
-                              {thread.description}
-                            </p>
-                            <div className="ml-2 flex-shrink-0">
-                              <div
-                                className={cn(
-                                  "h-2 w-2 rounded-full",
-                                  getThreadColor(thread.status)
-                                )}
-                              />
+                        <button
+                          type="button"
+                          onClick={() => onThreadSelect(thread.id)}
+                          className={cn(
+                            "grid w-full cursor-pointer items-center gap-3 rounded-lg py-3 pl-3 pr-9 text-left transition-colors duration-200",
+                            "hover:bg-accent",
+                            currentThreadId === thread.id
+                              ? "border border-primary bg-accent hover:bg-accent"
+                              : "border border-transparent bg-transparent"
+                          )}
+                          aria-current={currentThreadId === thread.id}
+                        >
+                          <div className="min-w-0 flex-1">
+                            {/* Title + Timestamp Row */}
+                            <div className="mb-1 flex items-center justify-between">
+                              <h3 className="truncate text-sm font-semibold">
+                                {thread.title}
+                              </h3>
+                              <span className="ml-2 flex-shrink-0 text-xs text-muted-foreground">
+                                {formatTime(thread.updatedAt)}
+                              </span>
+                            </div>
+                            {/* Description + Status Row */}
+                            <div className="flex items-center justify-between">
+                              <p className="flex-1 truncate text-sm text-muted-foreground">
+                                {thread.description}
+                              </p>
+                              <div className="ml-2 flex-shrink-0">
+                                <div
+                                  className={cn(
+                                    "h-2 w-2 rounded-full",
+                                    getThreadColor(thread.status)
+                                  )}
+                                />
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteThread(e, thread.id)}
+                          disabled={deletingId === thread.id}
+                          aria-label="Delete thread"
+                          title="Delete thread"
+                          className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-red-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-red-950"
+                        >
+                          {deletingId === thread.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>

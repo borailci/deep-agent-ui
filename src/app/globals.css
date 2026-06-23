@@ -17,11 +17,12 @@
 
   :root {
     /* App-specific color variables */
-    --color-primary: #1c3c3c;
-    --color-user-message: #076699;
-    --color-user-message-bg: #e8f4f8;
-    --color-avatar-bg: #e8ebeb;
-    --color-secondary: #1c3c3c;
+    /* [2026-06-08] Why: Wikiclaw purple-blue rebrand. Changed: amber primary -> indigo/violet. */
+    --color-primary: #4f46e5;
+    --color-user-message: #4f46e5;
+    --color-user-message-bg: #eef0ff;
+    --color-avatar-bg: #e8e9fb;
+    --color-secondary: #6d28d9;
     --color-success: #10b981;
     --color-warning: #f59e0b;
     --color-error: #ef4444;
@@ -37,10 +38,11 @@
     --color-file-button-hover: #e5e7eb;
 
     /* Dark theme colors */
-    --color-primary-dark: #2dd4bf;
-    --color-user-message-dark: #076699;
-    --color-avatar-bg-dark: #bcb2fd;
-    --color-secondary-dark: #2dd4bf;
+    /* [2026-06-08] Why: Wikiclaw purple-blue rebrand. Changed: amber -> indigo. */
+    --color-primary-dark: #818cf8;
+    --color-user-message-dark: #818cf8;
+    --color-avatar-bg-dark: #2a2550;
+    --color-secondary-dark: #a78bfa;
     --color-success-dark: #34d399;
     --color-warning-dark: #fbbf24;
     --color-error-dark: #f87171;
@@ -108,27 +110,28 @@
     --chat-max-width: 900px;
 
     /* Tailwind/Radix UI component variables */
+    /* [2026-06-08] Why: Wikiclaw purple-blue cinematic rebrand. Changed: amber -> indigo/violet primary, cool neutrals. */
     --radius: 0.5rem;
-    --background: 0 0% 98%;
-    --foreground: 220 13% 13%;
+    --background: 240 40% 99%;
+    --foreground: 222 47% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 220 13% 13%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 13% 13%;
-    --primary: 180 35% 17%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 243 75% 59%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 13% 91%;
-    --secondary-foreground: 220 13% 13%;
-    --muted: 220 13% 95%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 220 13% 95%;
-    --accent-foreground: 220 13% 13%;
+    --secondary: 240 20% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 240 20% 96%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 244 60% 95%;
+    --accent-foreground: 243 75% 45%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 180 35% 17%;
-    --sidebar: 220 13% 95%;
+    --border: 240 24% 90%;
+    --input: 240 24% 90%;
+    --ring: 243 75% 59%;
+    --sidebar: 240 40% 97%;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -159,27 +162,28 @@
       --color-file-button-hover: #353535;
 
       /* Tailwind/Radix UI component variables for dark mode */
+      /* [2026-06-08] Why: Wikiclaw purple-blue cinematic rebrand. Changed: amber -> indigo on deep violet-navy. */
       --radius: 0.5rem;
-      --background: 0 0% 13%;
-      --foreground: 220 13% 95%;
-      --card: 0 0% 18%;
-      --card-foreground: 220 13% 95%;
-      --popover: 0 0% 18%;
-      --popover-foreground: 220 13% 95%;
-      --primary: 174 72% 56%;
-      --primary-foreground: 0 0% 13%;
-      --secondary: 0 0% 25%;
-      --secondary-foreground: 220 13% 95%;
-      --muted: 0 0% 22%;
-      --muted-foreground: 220 9% 70%;
-      --accent: 0 0% 22%;
-      --accent-foreground: 220 13% 95%;
+      --background: 249 44% 11%;
+      --foreground: 240 20% 96%;
+      --card: 250 35% 16%;
+      --card-foreground: 240 20% 96%;
+      --popover: 250 35% 16%;
+      --popover-foreground: 240 20% 96%;
+      --primary: 239 84% 71%;
+      --primary-foreground: 250 40% 10%;
+      --secondary: 250 18% 22%;
+      --secondary-foreground: 240 20% 96%;
+      --muted: 250 18% 20%;
+      --muted-foreground: 240 12% 72%;
+      --accent: 250 30% 24%;
+      --accent-foreground: 240 20% 96%;
       --destructive: 0 63% 71%;
       --destructive-foreground: 0 0% 13%;
-      --border: 0 0% 28%;
-      --input: 0 0% 28%;
-      --ring: 174 72% 56%;
-      --sidebar: 0 0% 18%;
+      --border: 250 15% 24%;
+      --input: 250 15% 24%;
+      --ring: 239 84% 71%;
+      --sidebar: 250 25% 12%;
       --chart-1: 220 70% 50%;
       --chart-2: 160 60% 45%;
       --chart-3: 30 80% 55%;
@@ -203,7 +207,8 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   color: var(--color-text-primary);
-  background-color: var(--color-background);
+  /* [2026-06-08] Why: body was a neutral gray that bled through the purple theme. Changed: use the same --background token as the rest of the app. */
+  background-color: hsl(var(--background));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -392,4 +397,59 @@ button {
   font-weight: 600;
   text-decoration: line-through;
   text-decoration-color: #f85149;
+}
+
+/* [2026-06-08] Why: cinematic purple-blue welcome. Changed: added aurora bg + grain + float. */
+.wikiclaw-aurora {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(40% 40% at 20% 25%, rgba(99, 102, 241, 0.55), transparent 70%),
+    radial-gradient(45% 45% at 80% 20%, rgba(139, 92, 246, 0.5), transparent 70%),
+    radial-gradient(50% 50% at 65% 80%, rgba(59, 130, 246, 0.45), transparent 70%),
+    radial-gradient(40% 40% at 15% 85%, rgba(124, 58, 237, 0.4), transparent 70%);
+  filter: blur(60px) saturate(140%);
+  animation: aurora-drift 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) scale(1.05) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.15) rotate(8deg);
+  }
+  100% {
+    transform: translate3d(-2%, 4%, 0) scale(1.08) rotate(-6deg);
+  }
+}
+
+.wikiclaw-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.wikiclaw-float {
+  animation: float-slow 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wikiclaw-aurora,
+  .wikiclaw-float {
+    animation: none;
+  }
 }

@@ -13,7 +13,14 @@ export function getConfig(): StandaloneConfig | null {
   if (!stored) return null;
 
   try {
-    return JSON.parse(stored);
+    const config: StandaloneConfig = JSON.parse(stored);
+    // [2026-06-11] Why: graphs were renamed agent -> deep_agent/standard_agent in langgraph.json;
+    // stale localStorage configs still send "agent" and get HTTP 404. Changed: migrate legacy id.
+    if (config.assistantId === "agent") {
+      config.assistantId = "deep_agent";
+      saveConfig(config);
+    }
+    return config;
   } catch {
     return null;
   }

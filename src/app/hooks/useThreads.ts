@@ -14,6 +14,30 @@ export interface ThreadItem {
 
 const DEFAULT_PAGE_SIZE = 20;
 
+// [2026-06-08] Why: support deleting threads from the sidebar (trash + clear all). Changed: added client factory + delete helpers.
+function makeClient(): Client | null {
+  const config = getConfig();
+  if (!config) return null;
+  const apiKey =
+    config.langsmithApiKey || process.env.NEXT_PUBLIC_LANGSMITH_API_KEY || "";
+  return new Client({
+    apiUrl: config.deploymentUrl,
+    defaultHeaders: apiKey ? { "X-Api-Key": apiKey } : {},
+  });
+}
+
+export async function deleteThread(id: string): Promise<void> {
+  const client = makeClient();
+  if (!client) return;
+  await client.threads.delete(id);
+}
+
+export async function clearThreads(ids: string[]): Promise<void> {
+  const client = makeClient();
+  if (!client) return;
+  await Promise.all(ids.map((id) => client.threads.delete(id)));
+}
+
 export function useThreads(props: {
   status?: Thread["status"];
   limit?: number;

@@ -21,6 +21,11 @@ interface ConfigDialogProps {
   initialConfig?: StandaloneConfig;
 }
 
+// [2026-06-05] Why: project always targets local backend; prefill so user
+// never types defaults. Changed: added local default URL + agent id.
+const DEFAULT_DEPLOYMENT_URL = "http://localhost:2024";
+const DEFAULT_ASSISTANT_ID = "deep_agent";
+
 export function ConfigDialog({
   open,
   onOpenChange,
@@ -28,10 +33,10 @@ export function ConfigDialog({
   initialConfig,
 }: ConfigDialogProps) {
   const [deploymentUrl, setDeploymentUrl] = useState(
-    initialConfig?.deploymentUrl || ""
+    initialConfig?.deploymentUrl || DEFAULT_DEPLOYMENT_URL
   );
   const [assistantId, setAssistantId] = useState(
-    initialConfig?.assistantId || ""
+    initialConfig?.assistantId || DEFAULT_ASSISTANT_ID
   );
   const [langsmithApiKey, setLangsmithApiKey] = useState(
     initialConfig?.langsmithApiKey || ""
@@ -39,8 +44,8 @@ export function ConfigDialog({
 
   useEffect(() => {
     if (open && initialConfig) {
-      setDeploymentUrl(initialConfig.deploymentUrl);
-      setAssistantId(initialConfig.assistantId);
+      setDeploymentUrl(initialConfig.deploymentUrl || DEFAULT_DEPLOYMENT_URL);
+      setAssistantId(initialConfig.assistantId || DEFAULT_ASSISTANT_ID);
       setLangsmithApiKey(initialConfig.langsmithApiKey || "");
     }
   }, [open, initialConfig]);

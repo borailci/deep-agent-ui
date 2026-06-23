@@ -5,9 +5,11 @@ import React, {
   useRef,
   useCallback,
   useMemo,
+  useEffect,
   FormEvent,
   Fragment,
 } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Square,
@@ -16,8 +18,28 @@ import {
   Clock,
   Circle,
   FileIcon,
+  Sparkles,
+  Search,
+  Bot,
+  AlertCircle,
 } from "lucide-react";
 import { ChatMessage } from "@/app/components/ChatMessage";
+import { WikiclawLogo } from "@/app/components/WikiclawLogo";
+import { sampleQuestions } from "@/app/data/starterQuestions";
+
+// Plain-English explainer of the two agents, shown in the empty state.
+const AGENT_INFO = [
+  {
+    icon: Search,
+    name: "Standard agent",
+    text: "Semantic search with RAG. It embeds your question, retrieves the most relevant code with reranking, and answers from it. Fast and focused, limited to three tools: read file, repository structure, and search.",
+  },
+  {
+    icon: Bot,
+    name: "Deep agent",
+    text: "Agentic search. It writes a to-do list, spawns sub-agents, and explores the repository step by step, reading files and reasoning across them before answering. Slower, but better on multi-hop questions.",
+  },
+];
 import type {
   TodoItem,
   ToolCall,
@@ -67,6 +89,8 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [input, setInput] = useState("");
+  // [2026-06-08] Why: show a random 4 of the 15-question pool, re-rolled each mount/refresh. Changed: sample on mount.
+  const [starters] = useState(() => sampleQuestions(4));
   const { scrollRef, contentRef } = useStickToBottom();
 
   const {
@@ -85,6 +109,18 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   } = useChatContext();
 
   const submitDisabled = isLoading || !assistant;
+
+  // [2026-06-08] Why: failed runs (e.g. expired Vertex token) showed no answer and no reason. Changed: surface stream errors as a toast + inline banner.
+  const errorMessage = stream.error
+    ? ((stream.error as Error)?.message ?? String(stream.error))
+    : null;
+
+  useEffect(() => {
+    if (!errorMessage) return;
+    toast.error("Agent run failed", {
+      description: errorMessage.slice(0, 280),
+    });
+  }, [errorMessage]);
 
   const handleSubmit = useCallback(
     (e?: FormEvent) => {
@@ -215,6 +251,17 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
     });
   }, [messages, interrupt]);
 
+  // [2026-06-08] Why: number sub-agents globally across the conversation. Changed: running offset of task dispatches per message.
+  const subAgentOffsets = useMemo(() => {
+    const offsets: number[] = [];
+    let count = 0;
+    for (const data of processedMessages) {
+      offsets.push(count);
+      count += data.toolCalls.filter((tc) => tc.name === "task").length;
+    }
+    return offsets;
+  }, [processedMessages]);
+
   const groupedTodos = {
     in_progress: todos.filter((t) => t.status === "in_progress"),
     pending: todos.filter((t) => t.status === "pending"),
@@ -242,9 +289,9 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
   }, [interrupt]);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="relative flex flex-1 flex-col overflow-hidden">
       <div
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
         ref={scrollRef}
       >
         <div
@@ -254,6 +301,69 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
           {isThreadLoading ? (
             <div className="flex items-center justify-center p-8">
               <p className="text-muted-foreground">Loading...</p>
+            </div>
+          ) : processedMessages.length === 0 ? (
+            /* [2026-06-08] Why: fill the empty void with guidance. Changed: cinematic empty state + starter chips. */
+            <div className="flex min-h-[60vh] flex-col items-center justify-center py-10 text-center">
+              <div className="relative mb-5">
+                <div className="absolute inset-0 -z-10 rounded-full bg-primary/20 blur-2xl" />
+                <WikiclawLogo
+                  size={56}
+                  className="text-primary"
+                />
+              </div>
+              <h2 className="bg-gradient-to-br from-foreground to-primary bg-clip-text text-2xl font-semibold text-transparent">
+                Ask Wikiclaw about a repository
+              </h2>
+              <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                Pick a starter below or type your own question. The agent reads
+                the repo and answers with sources.
+              </p>
+
+              {/* Which agent? plain-English explainer */}
+              <div className="mt-8 grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
+                {AGENT_INFO.map((a) => (
+                  <div
+                    key={a.name}
+                    className="rounded-xl border border-border bg-card/50 p-4 text-left backdrop-blur-sm"
+                  >
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-primary">
+                        <a.icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-sm font-semibold text-foreground">
+                        {a.name}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {a.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* starter prompts, one per repository */}
+              <div className="mt-7 grid w-full max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {starters.map((s) => (
+                  <button
+                    key={s.repo}
+                    type="button"
+                    disabled={submitDisabled}
+                    onClick={() => {
+                      if (!submitDisabled) sendMessage(s.q);
+                    }}
+                    className="group flex items-start gap-2.5 rounded-xl border border-border bg-card/60 px-4 py-3 text-left text-sm text-foreground backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_0_24px_-8px_hsl(var(--primary))] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary/70 transition-colors group-hover:text-primary" />
+                    <span className="min-w-0">
+                      <span className="mb-0.5 block font-mono text-[10px] uppercase tracking-wide text-primary/70">
+                        {s.repo}
+                      </span>
+                      {s.q}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <>
@@ -278,6 +388,7 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
                     stream={stream}
                     onResumeInterrupt={resumeInterrupt}
                     graphId={assistant?.graph_id}
+                    subAgentOffset={subAgentOffsets[index]}
                   />
                 );
               })}
@@ -286,11 +397,22 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
         </div>
       </div>
 
-      <div className="flex-shrink-0 bg-background">
+      {errorMessage && (
+        <div className="mx-auto mb-3 flex w-[calc(100%-32px)] max-w-[1024px] items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">
+            <span className="font-semibold">Agent run failed. </span>
+            {errorMessage}
+          </span>
+        </div>
+      )}
+      {/* [2026-06-08] Why: opaque bg created a seam vs the page; box felt flat. Changed: transparent wrapper + glass composer with focus glow. */}
+      <div className="flex-shrink-0">
         <div
           className={cn(
-            "mx-4 mb-6 flex flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-background",
-            "mx-auto w-[calc(100%-32px)] max-w-[1024px] transition-colors duration-200 ease-in-out"
+            "mx-4 mb-6 flex flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card/70 backdrop-blur-md",
+            "mx-auto w-[calc(100%-32px)] max-w-[1024px] transition-all duration-200 ease-in-out",
+            "focus-within:border-primary/50 focus-within:shadow-[0_0_30px_-10px_hsl(var(--primary))]"
           )}
         >
           {(hasTasks || hasFiles) && (
@@ -513,7 +635,8 @@ export const ChatInterface = React.memo<ChatInterfaceProps>(({ assistant }) => {
               className="font-inherit field-sizing-content flex-1 resize-none border-0 bg-transparent px-[18px] pb-[13px] pt-[14px] text-sm leading-7 text-primary outline-none placeholder:text-tertiary"
               rows={1}
             />
-            <div className="flex justify-between gap-2 p-3">
+            {/* [2026-06-08] Why: Send sat bottom-left of a wide box. Changed: justify-between -> justify-end. */}
+            <div className="flex justify-end gap-2 p-3">
               <div className="flex justify-end gap-2">
                 <Button
                   type={isLoading ? "button" : "submit"}

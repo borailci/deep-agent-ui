@@ -7,7 +7,7 @@ import { ConfigDialog } from "@/app/components/ConfigDialog";
 import { Button } from "@/components/ui/button";
 import { Assistant } from "@langchain/langgraph-sdk";
 import { ClientProvider, useClient } from "@/providers/ClientProvider";
-import { Settings, MessagesSquare, SquarePen } from "lucide-react";
+import { Settings, MessagesSquare, SquarePen, Swords } from "lucide-react";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -18,25 +18,27 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import { ThreadList } from "@/app/components/ThreadList";
 import { ChatProvider } from "@/providers/ChatProvider";
 import { ChatInterface } from "@/app/components/ChatInterface";
+import { WelcomeScreen } from "@/app/components/WelcomeScreen";
+import { BattleMode } from "@/app/components/BattleMode";
+import { WikiclawLogo } from "@/app/components/WikiclawLogo";
 
 // Agent architectures served by the unified langgraph.json. The `id` must
 // match a key in the backend's "graphs" map exactly.
-const AGENT_OPTIONS: { id: string; label: string; description: string }[] = [
-  {
-    id: "deep_agent",
-    label: "Deep Agent",
-    description: "Multi-agent: planner + RAG + wiki sub-agents",
-  },
-  {
-    id: "standard_agent",
-    label: "Standard Agent (Baseline)",
-    description: "React-style agent — read_file / structure / RAG only",
-  },
+// [2026-06-08] Why: dropdown only needs the names. Changed: dropped per-item descriptions.
+const AGENT_OPTIONS: { id: string; label: string }[] = [
+  { id: "deep_agent", label: "Deep Agent" },
+  { id: "standard_agent", label: "Standard Agent" },
+];
+
+// [2026-06-09] Why: let the user pick the underlying LLM profile per run. The id is
+// sent to the backend as config.configurable.model_profile. Changed: added model options.
+const MODEL_OPTIONS: { id: string; label: string }[] = [
+  { id: "gemini", label: "Gemini" },
+  { id: "qwen3-coder", label: "Qwen3 Coder" },
 ];
 
 interface HomePageInnerProps {
@@ -55,10 +57,14 @@ function HomePageInner({
   const client = useClient();
   const [threadId, setThreadId] = useQueryState("threadId");
   const [sidebar, setSidebar] = useQueryState("sidebar");
+  // [2026-06-09] Why: LLM profile selection shared with useChat via URL. Changed: added model state.
+  const [modelProfile, setModelProfile] = useQueryState("model");
 
   const [mutateThreads, setMutateThreads] = useState<(() => void) | null>(null);
   const [interruptCount, setInterruptCount] = useState(0);
   const [assistant, setAssistant] = useState<Assistant | null>(null);
+  // [2026-06-08] Why: LMArena-style battle mode toggle. Changed: added battle state.
+  const [battle, setBattle] = useState(false);
 
   // activeAgentId is the currently selected LangGraph graph id (e.g.
   // "deep_agent" or "standard_agent"). It falls back to whatever the
@@ -72,6 +78,27 @@ function HomePageInner({
   useEffect(() => {
     setActiveAgentId(config.assistantId);
   }, [config.assistantId]);
+
+  // [2026-06-09] Why: header showed the config-default agent instead of the agent
+  // the active thread actually ran with (e.g. a deep_agent thread labelled "Standard
+  // Agent"). Changed: sync the locked selector to the active thread's stored graph_id.
+  useEffect(() => {
+    if (!threadId) return;
+    let cancelled = false;
+    client.threads
+      .get(threadId)
+      .then((thread) => {
+        const graphId = (thread.metadata as Record<string, unknown> | undefined)
+          ?.graph_id;
+        if (!cancelled && typeof graphId === "string" && graphId) {
+          setActiveAgentId(graphId);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [threadId, client]);
 
   const fetchAssistant = useCallback(async () => {
     const isUUID =
@@ -147,11 +174,20 @@ function HomePageInner({
         onSave={handleSaveConfig}
         initialConfig={config}
       />
-      <div className="flex h-screen flex-col">
-        <header className="flex h-16 items-center justify-between border-b border-border px-6">
+      <div className="relative flex h-screen flex-col">
+        {/* [2026-06-08] Why: background read near-black; must be purple-blue and seam-free. Changed: one fixed purple/blue mesh behind everything. */}
+        <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(45%_40%_at_12%_-5%,rgba(124,58,237,0.28),transparent_60%),radial-gradient(45%_40%_at_88%_5%,rgba(56,130,246,0.24),transparent_62%),radial-gradient(70%_60%_at_50%_110%,rgba(99,102,241,0.20),transparent_70%)]" />
+        <header className="relative flex h-16 items-center justify-between border-b border-border px-6">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl font-semibold">Deep Agent UI</h1>
-            {!sidebar && (
+            {/* [2026-06-08] Why: Wikiclaw rebrand. Changed: logo + name. */}
+            <div className="flex items-center gap-2">
+              <WikiclawLogo
+                size={28}
+                className="text-primary"
+              />
+              <h1 className="text-xl font-semibold">Wikiclaw</h1>
+            </div>
+            {!battle && !sidebar && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -169,46 +205,81 @@ function HomePageInner({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-muted-foreground">
-                Agent:
-              </span>
-              <Select
-                value={activeAgentId}
-                onValueChange={(next) => {
-                  if (!isThreadActive) setActiveAgentId(next);
-                }}
-                disabled={isThreadActive}
-              >
-                <SelectTrigger className="h-9 w-[240px]">
-                  <SelectValue placeholder="Select agent" />
-                </SelectTrigger>
-                <SelectContent>
-                  {AGENT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.id} value={opt.id}>
-                      <div className="flex flex-col">
-                        <span className="font-medium">{opt.label}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {opt.description}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                  {/* Preserve whatever was configured (e.g. a UUID) so power
-                      users can still point at a custom assistant. */}
-                  {!AGENT_OPTIONS.some((o) => o.id === activeAgentId) && (
-                    <SelectItem value={activeAgentId}>
-                      {activeAgentId}
-                    </SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-              {isThreadActive && (
-                <span className="text-xs text-muted-foreground">
-                  (locked — start a new thread to switch)
+            {!battle && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-muted-foreground">
+                  Agent type
                 </span>
-              )}
-            </div>
+                <Select
+                  value={activeAgentId}
+                  onValueChange={(next) => {
+                    if (!isThreadActive) setActiveAgentId(next);
+                  }}
+                  disabled={isThreadActive}
+                >
+                  {/* [2026-06-08] Why: two-line item spilled out of the trigger frame. Changed: show single-line label only. */}
+                  <SelectTrigger className="h-9 w-[240px]">
+                    <span className="truncate text-left">
+                      {AGENT_OPTIONS.find((o) => o.id === activeAgentId)
+                        ?.label ?? activeAgentId}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AGENT_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.id} value={opt.id}>
+                        <span className="font-medium">{opt.label}</span>
+                      </SelectItem>
+                    ))}
+                    {/* Preserve whatever was configured (e.g. a UUID) so power
+                        users can still point at a custom assistant. */}
+                    {!AGENT_OPTIONS.some((o) => o.id === activeAgentId) && (
+                      <SelectItem value={activeAgentId}>
+                        {activeAgentId}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                {/* [2026-06-09] Why: pick the underlying LLM profile. Changed: added model selector, locked once a thread starts. */}
+                <span className="text-sm font-medium text-muted-foreground">
+                  Model
+                </span>
+                <Select
+                  value={modelProfile ?? "gemini"}
+                  onValueChange={(next) => {
+                    if (!isThreadActive) setModelProfile(next);
+                  }}
+                  disabled={isThreadActive}
+                >
+                  <SelectTrigger className="h-9 w-[160px]">
+                    <span className="truncate text-left">
+                      {MODEL_OPTIONS.find((o) => o.id === (modelProfile ?? "gemini"))
+                        ?.label ?? (modelProfile ?? "gemini")}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODEL_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.id} value={opt.id}>
+                        <span className="font-medium">{opt.label}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {isThreadActive && (
+                  <span className="text-xs text-muted-foreground">
+                    (locked — start a new thread to switch)
+                  </span>
+                )}
+              </div>
+            )}
+            {/* [2026-06-08] Why: toggle LMArena-style battle mode. Changed: added Battle button. */}
+            <Button
+              variant={battle ? "default" : "outline"}
+              size="sm"
+              onClick={() => setBattle((b) => !b)}
+            >
+              <Swords className="mr-2 h-4 w-4" />
+              {battle ? "Exit Battle" : "Battle"}
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -217,20 +288,23 @@ function HomePageInner({
               <Settings className="mr-2 h-4 w-4" />
               Settings
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setThreadId(null)}
-              disabled={!threadId}
-              className="border-[#2F6868] bg-[#2F6868] text-white hover:bg-[#2F6868]/80"
-            >
-              <SquarePen className="mr-2 h-4 w-4" />
-              New Thread
-            </Button>
+            {!battle && (
+              <Button
+                size="sm"
+                onClick={() => setThreadId(null)}
+                disabled={!threadId}
+              >
+                <SquarePen className="mr-2 h-4 w-4" />
+                New Thread
+              </Button>
+            )}
           </div>
         </header>
 
         <div className="flex-1 overflow-hidden">
+          {battle ? (
+            <BattleMode />
+          ) : (
           <ResizablePanelGroup
             direction="horizontal"
             autoSaveId="standalone-chat"
@@ -270,6 +344,7 @@ function HomePageInner({
               </ChatProvider>
             </ResizablePanel>
           </ResizablePanelGroup>
+          )}
         </div>
       </div>
     </>
@@ -280,13 +355,17 @@ function HomePageContent() {
   const [config, setConfig] = useState<StandaloneConfig | null>(null);
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
   const [assistantId, setAssistantId] = useQueryState("assistantId");
+  // [2026-06-08] Why: branded welcome shown every session start before the chat. Changed: added entered gate.
+  const [entered, setEntered] = useState(false);
 
   // On mount, check for saved config, otherwise show config dialog
   useEffect(() => {
     const savedConfig = getConfig();
     if (savedConfig) {
       setConfig(savedConfig);
-      if (!assistantId) {
+      // [2026-06-11] Why: graphs renamed agent -> deep_agent/standard_agent; stale ?assistantId=agent
+      // URLs hit HTTP 404 "Graph 'agent' not found". Changed: also migrate the legacy query param.
+      if (!assistantId || assistantId === "agent") {
         setAssistantId(savedConfig.assistantId);
       }
     } else {
@@ -309,6 +388,11 @@ function HomePageContent() {
 
   const langsmithApiKey =
     config?.langsmithApiKey || process.env.NEXT_PUBLIC_LANGSMITH_API_KEY || "";
+
+  // Branded startup page — always shown first each session.
+  if (!entered) {
+    return <WelcomeScreen onEnter={() => setEntered(true)} />;
+  }
 
   if (!config) {
     return (
